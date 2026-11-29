@@ -133,6 +133,8 @@
   .summary td.w { font-size: 13px; color: var(--muted); }
   .summary td.w a { color: var(--text); font-weight: 600; text-underline-offset: 2px; }
   .result:target { background: var(--accent-soft); }
+  .src { font-size: 12px; font-weight: 600; color: var(--muted); }
+  sup.d { font-size: 10px; color: var(--muted); margin-left: 1px; }
 
   /* info sections */
   .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin: 64px 0 0; padding: 32px 0 0; border-top: 1px solid var(--line); }
@@ -238,7 +240,8 @@
         re-ranked with a model trained on patent examiners' citations.</p></div>
     <div><h4><span class="step">3</span>Compare</h4>
       <p>For the top results, each of your features is matched to the closest part of the patent's first
-        claim: strong match, partial match or not found. In steel and metal forming, element ranges in your
+        claim or, where an English one is available, its description: strong match, partial match or not
+        found. A summary on top shows which features appear in earlier patents and which may be new. In steel and metal forming, element ranges in your
         text (for example "C: 0.15–0.25%, Mn 2–3%") are also compared with the ranges each patent states.</p></div>
   </section>
 </main>
@@ -398,7 +401,7 @@ function compRow(rows) {
 function summaryBox(res) {
   const s = res.summary;
   if (!s || !s.rows.length) return "";
-  const links = rs => rs.map(r => `<a href="#r${r}">#${r}</a>`).join(", ");
+  const links = (rs, d = []) => rs.map(r => `<a href="#r${r}">#${r}</a>${d.includes(r) ? '<sup class="d" title="Found in the description, not in claim 1">desc</sup>' : ""}`).join(", ");
   const known = r => r.level === "none" && r.elsewhere && r.elsewhere.length;
   const missing = s.rows.filter(r => r.level === "none" && !known(r)).length, partly = s.rows.filter(r => r.level === "partial").length;
   const elsewhere = s.rows.filter(known).length;
@@ -423,11 +426,11 @@ function summaryBox(res) {
     const cls = known(r) ? "partial" : r.level;
     const where = known(r) ? `Not in the top ${s.top}. Searched on its own, found in: ` + r.elsewhere.slice(0, 3).map(e =>
         `<a href="${esc(gp(e.id))}" target="_blank" rel="noopener" title="${esc(clip(e.element))}">${esc(e.id)}</a> ${esc(clip(e.title, 60))}`).join("; ")
-      : r.level === "none" ? "Not found, not even when searched on its own" : (r.strong.length ? links(r.strong) : "") +
-      (r.partial.length ? `${r.strong.length ? "; partly " : "Partly "}${links(r.partial.slice(0, 6))}${r.partial.length > 6 ? " …" : ""}` : "");
+      : r.level === "none" ? "Not found, not even when searched on its own" : (r.strong.length ? links(r.strong, r.in_desc || []) : "") +
+      (r.partial.length ? `${r.strong.length ? "; partly " : "Partly "}${links(r.partial.slice(0, 6), r.in_desc || [])}${r.partial.length > 6 ? " …" : ""}` : "");
     h += `<tr><td class="f">${esc(res.features[r.feature])}</td><td class="l"><span class="lv ${cls}">${lv}</span></td><td class="w">${where}</td></tr>`;
   }
-  return h + `</tbody></table><p class="note">Compared with the first claim of each result. A patent's description can still disclose a feature that its claim lacks, so this is a starting point, not a legal novelty opinion.</p></section>`;
+  return h + `</tbody></table><p class="note">Compared with claim 1 and, where an English one is available, the description of each result. This is a starting point, not a legal novelty opinion.</p></section>`;
 }
 
 function render(res) {
@@ -438,7 +441,7 @@ function render(res) {
     let badge = "";
     if (f) {
       const pct = Math.round(f.coverage * 100);
-      badge = ` <span class="match ${pct >= 67 ? "hi" : pct >= 34 ? "md" : ""}" title="How many of your features were found in claim 1">${pct}% feature match</span>`;
+      badge = ` <span class="match ${pct >= 67 ? "hi" : pct >= 34 ? "md" : ""}" title="How many of your features were found in claim 1 or the description">${pct}% feature match</span>`;
     }
     h += `<article class="result" id="r${n}"><div class="rank">${n}</div><div>
       <h3><a href="${esc(gp(d.id))}" target="_blank" rel="noopener">${esc(d.title) || esc(d.id)}</a>${badge}</h3>
@@ -453,9 +456,13 @@ function render(res) {
     if (d.claim1) h += `<button class="tool" data-for="c${n}" aria-expanded="false">Claim 1</button>`;
     h += `<button class="tool" data-for="m${n}" aria-expanded="false">Family and classification</button></div>`;
     if (f) {
-      h += `<div class="drawer" id="f${n}"${n <= 3 ? "" : " hidden"}><table><thead><tr><th>Your feature</th><th>Match</th><th>Closest text in claim 1</th></tr></thead><tbody>`;
-      for (const row of f.rows)
-        h += `<tr><td class="f">${esc(res.features[row.feature])}</td><td class="l"><span class="lv ${row.level}">${row.level === "none" ? "Not found" : row.level === "strong" ? "Strong" : "Partial"}</span></td><td>${esc(clip(row.element))}</td></tr>`;
+      h += `<div class="drawer" id="f${n}"${n <= 3 ? "" : " hidden"}><table><thead><tr><th>Your feature</th><th>Match</th><th>Closest text in the patent</th></tr></thead><tbody>`;
+      for (const row of f.rows) {
+        const lv = row.desc ? row.desc.level : row.level;
+        const txt = row.desc ? `<span class="src">Description:</span> ${esc(clip(row.desc.text))}`
+          : row.element ? `<span class="src">Claim 1:</span> ${esc(clip(row.element))}` : "";
+        h += `<tr><td class="f">${esc(res.features[row.feature])}</td><td class="l"><span class="lv ${lv}">${lv === "none" ? "Not found" : lv === "strong" ? "Strong" : "Partial"}</span></td><td>${txt}</td></tr>`;
+      }
       h += `</tbody></table></div>`;
     }
     if (d.claim1) h += `<div class="drawer" id="c${n}" hidden><p>${esc(d.claim1)}</p></div>`;
