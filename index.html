@@ -260,7 +260,7 @@
       <p>To see whether the site works well, it keeps a few numbers per day, such as how many people visited, how
         many times the search button was pressed, how long results took and which buttons are used. Only the
         numbers. What you type and which patents you look at are never saved. There is no ID, so visits cannot be
-        linked to each other or to you. The numbers stay on the same home PC and are deleted after about 13 months.</p></div>
+        linked to each other or to you. The numbers stay on the site's own server, are never shared and are deleted after about 13 months.</p></div>
     <div><h5>Data</h5>
       <p>Patent data from Google Patents Public Data by IFI CLAIMS Patent Services and Google, licensed under
         CC BY 4.0. Links open the full documents on Google Patents.</p></div>
@@ -514,7 +514,7 @@ function render(res) {
     h += `<div class="drawer" id="m${n}" hidden><p>Family: ${esc(d.members.join(", "))}${d.n_members > d.members.length ? " …" : ""}<br>CPC: ${esc(d.cpc.join(", "))}</p></div>`;
     h += `</div></article>`;
   }
-  h += `<div class="support"><p><strong>Found this useful?</strong> This search is free, with no ads and no cookies, and runs on a home PC.</p>
+  h += `<div class="support"><p><strong>Found this useful?</strong> This search is free, with no ads and no cookies.</p>
     <a class="bmc" href="https://buymeacoffee.com/lucasand" target="_blank" rel="noopener"><span class="cup" aria-hidden="true">☕</span>Buy me a coffee</a></div>`;
   $("#out").innerHTML = h;
 }
