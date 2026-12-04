@@ -256,7 +256,10 @@
         C22C38, B21B–D, B21J, B21K, B22D11). More technical fields will follow.</p></div>
     <div><h5>Privacy</h5>
       <p>Your text is sent over an encrypted connection, used only to run your search, and never stored or
-        logged. No accounts, no cookies, no tracking, and no third-party AI service sees your text.</p></div>
+        logged. No accounts, no cookies, no ads, and no third-party AI service sees your text.</p>
+      <p>To learn what works, the site counts anonymous daily totals, such as visits, searches, search times and
+        which buttons are used. Never what you type or which patents you look at, and with no ID, so visits cannot
+        be linked to each other or to you. The totals stay on the same home PC and are deleted after about 13 months.</p></div>
     <div><h5>Data</h5>
       <p>Patent data from Google Patents Public Data by IFI CLAIMS Patent Services and Google, licensed under
         CC BY 4.0. Links open the full documents on Google Patents.</p></div>
@@ -275,7 +278,8 @@ const unent = s => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, 
 const esc = s => unent(String(s ?? "")).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmtDate = n => n ? String(n).replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3") : "unknown";
 const clip = (s, n = 280) => !s ? "" : s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n) > n * 0.7 ? s.lastIndexOf(" ", n) : n) + " …";
-const gp = id => "https://patents.google.com/patent/" + id.replace(/-/g, "") + "/en";
+// US applications are stored as US-2016271661-A1; Google Patents wants the 7-digit serial: US20160271661A1
+const gp = id => "https://patents.google.com/patent/" + id.replace(/-/g, "").replace(/^US(\d{4})(\d{6})(?=[A-Z])/, "US$10$2") + "/en";
 
 // Where is the search server? On GitHub Pages, api.json holds the current tunnel address
 // (rewritten by scripts/run_public.py whenever the tunnel restarts). Served locally, it is this server.
@@ -298,6 +302,43 @@ const ready = (async () => {
     setField(FIELDS.some(f => f.key === want) ? want : FIELDS[0].key, false);
   } catch (e) { $("#info").textContent = "The search server is offline at the moment."; }
 })();
+
+// ---- anonymous usage counts: "count, never recognise" ----
+// Clicks are counted in memory only; when the tab is hidden one tally ("2 searches, 1 result opened") and a rough
+// visit length are sent. Never the text you type or which patents you look at; no ID, no cookie, no storage.
+const USAGE = { ev: {}, t0: Date.now(), visit: true, dur: null };
+const track = e => { USAGE.ev[e] = (USAGE.ev[e] || 0) + 1; };
+const DURS = [[30, "dur_lt30s"], [120, "dur_30s_2m"], [600, "dur_2_10m"], [Infinity, "dur_gt10m"]];
+function sendUsage() {
+  if (!API && location.hostname.endsWith("github.io")) return;  // server address unknown (offline)
+  const s = (Date.now() - USAGE.t0) / 1000, dur = DURS.find(d => s < d[0])[1];
+  const body = { events: USAGE.ev };
+  if (USAGE.visit) body.visit = true;
+  if (dur !== USAGE.dur) body.dur = { from: USAGE.dur, to: dur };
+  if (!body.visit && !body.dur && !Object.keys(USAGE.ev).length) return;
+  try {
+    if (navigator.sendBeacon(API + "/api/usage", new Blob([JSON.stringify(body)], { type: "text/plain" }))) {
+      USAGE.ev = {}; USAGE.visit = false; USAGE.dur = dur;
+    }
+  } catch (e) { /* statistics are best-effort */ }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") sendUsage(); });
+document.addEventListener("click", e => {
+  const a = e.target.closest("a, button");
+  if (!a) return;
+  if (a.classList.contains("bmc")) track(a.closest("#out") ? "coffeeBottom" : "coffeeTop");
+  else if (a.getAttribute("href") === "#how") track("howOpen");
+  else if (a.getAttribute("href") === "#about") track("aboutOpen");
+  else if (a.closest(".summary")) track(a.getAttribute("href").startsWith("#r") ? "summaryJump" : "openElsewhere");
+  else if (a.closest("article.result h3")) {
+    const n = +a.closest("article.result").id.slice(1);
+    track(n <= 3 ? "openResult1_3" : n <= 10 ? "openResult4_10" : "openResult11_20");
+  } else if (a.classList.contains("tool") && a.getAttribute("aria-expanded") === "false") {
+    const k = a.dataset.for[0];
+    const ev = { a: "toolAbstract", f: "toolFeatures", c: "toolClaim", m: "toolFamily" }[k];
+    if (ev) track(ev);
+  }
+}, true);
 
 // ---- search fields (tabs): each has its own index, example texts and status line ----
 const EXAMPLES = {
@@ -335,10 +376,10 @@ function setField(key, rerun) {
   history.replaceState(null, "", u);
   if (rerun && searched && $("#q").value.trim()) run(); else if (rerun) $("#out").innerHTML = "";
 }
-$("#tabs").addEventListener("click", e => { const t = e.target.closest(".tab"); if (t && t.dataset.key !== FIELD) setField(t.dataset.key, true); });
+$("#tabs").addEventListener("click", e => { const t = e.target.closest(".tab"); if (t && t.dataset.key !== FIELD) { track("tabSwitch"); setField(t.dataset.key, true); } });
 $("#chips").addEventListener("click", e => {
   const b = e.target.closest(".chip");
-  if (b) { $("#q").value = examples()[+b.dataset.i][1]; fitBox(); run(); }
+  if (b) { track("example"); $("#q").value = examples()[+b.dataset.i][1]; fitBox(); run(); }
 });
 
 // The box grows to fit the example text (when empty) or the typed text, so nothing is hidden behind a scrollbar.
@@ -366,6 +407,8 @@ async function run() {
   if (q.length < 3) { $("#q").focus(); return; }
   const body = { q, k: 20, rerank: $("#rerank").checked };
   if (FIELD) body.field = FIELD;
+  track("search");
+  if (!searched) track("firstSearch");
   searched = true;
   if ($("#before").value) body.before = +$("#before").value.replace(/-/g, "");
   if ($("#countries").value.trim()) body.countries = $("#countries").value.replace(/\s+/g, "");
@@ -382,6 +425,7 @@ async function run() {
     }
     render(await r.json());
   } catch (e) {
+    track(e instanceof TypeError ? "offline" : "error");
     $("#out").innerHTML = e instanceof TypeError ? OFFLINE : `<p class="empty">${esc(e.message)}</p>`;
   }
   $("#go").disabled = false; $("#go").textContent = "Search";
@@ -434,7 +478,7 @@ function summaryBox(res) {
 }
 
 function render(res) {
-  if (!res.results.length) { $("#out").innerHTML = '<p class="empty">No results with these filters.</p>'; return; }
+  if (!res.results.length) { track("noResults"); $("#out").innerHTML = '<p class="empty">No results with these filters.</p>'; return; }
   let h = summaryBox(res) + `<div class="meta">${res.results.length} closest patent families · ${(res.ms / 1000).toFixed(1)} s</div>`;
   for (const d of res.results) {
     const f = d.features, n = d.rank;
@@ -469,7 +513,7 @@ function render(res) {
     h += `<div class="drawer" id="m${n}" hidden><p>Family: ${esc(d.members.join(", "))}${d.n_members > d.members.length ? " …" : ""}<br>CPC: ${esc(d.cpc.join(", "))}</p></div>`;
     h += `</div></article>`;
   }
-  h += `<div class="support"><p><strong>Found this useful?</strong> This search is free, with no ads and no tracking, and runs on a home PC.</p>
+  h += `<div class="support"><p><strong>Found this useful?</strong> This search is free, with no ads and no cookies, and runs on a home PC.</p>
     <a class="bmc" href="https://buymeacoffee.com/lucasand" target="_blank" rel="noopener"><span class="cup" aria-hidden="true">☕</span>Buy me a coffee</a></div>`;
   $("#out").innerHTML = h;
 }
