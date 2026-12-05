@@ -57,6 +57,10 @@
   .qhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 8px; }
   .qlabel { font-weight: 700; font-size: 15px; }
   .kbd-hint { font-size: 12.5px; color: var(--muted); }
+  .qtools { display: flex; align-items: baseline; gap: 16px; }
+  .linkbtn { font: inherit; font-size: 13px; color: var(--link-muted); background: none; border: 0; padding: 0; cursor: pointer; }
+  .linkbtn:hover { text-decoration: underline; }
+  .linkbtn[hidden] { display: none; }
   .panel { border: 2px solid var(--panel-line); border-radius: 12px; background: var(--bg); box-shadow: var(--panel-shadow); }
   .panel:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), var(--panel-shadow); }
   .qbox { position: relative; }
@@ -88,7 +92,10 @@
 
   /* results */
   #out { margin-top: 28px; }
-  .meta { font-size: 13px; color: var(--muted); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; font-size: 13px; color: var(--muted);
+    padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .export { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+  .print-only { display: none; }
   .result { display: grid; grid-template-columns: 34px 1fr; gap: 0 10px; padding: 18px 0; border-bottom: 1px solid var(--line); }
   .rank { font-size: 13px; font-weight: 600; color: var(--muted); padding-top: 2px; text-align: right; }
   .result h3 { margin: 0; font-size: 16.5px; line-height: 1.35; font-weight: 600; }
@@ -184,6 +191,25 @@
     .bmc-long { display: none; } .bmc-short { display: inline; }
   }
   @media (max-width: 380px) { .beta { display: none; } }
+
+  /* Print / save as PDF: only the results, always black on white, abstracts in full */
+  @media print {
+    :root {
+      --bg: #ffffff; --surface: #ffffff; --text: #111111; --muted: #555555; --line: #dddddd; --line-strong: #bbbbbb;
+      --accent: #111111; --accent-soft: #f1f1f1; --link-muted: #444444;
+      --ok: #15803d; --ok-bg: #effaf2; --mid: #a16207; --mid-bg: #fdf8e8; --no: #737373; --no-bg: #f4f4f4;
+    }
+    header, .hero, .how, footer, .tools, .export, .support, sup.d { display: none !important; }
+    .print-only { display: block; margin-bottom: 18px; }
+    .print-only h2 { font-size: 18px; margin: 0 0 4px; }
+    .print-only p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
+    .print-only .pq { white-space: pre-wrap; color: var(--text); border-left: 3px solid var(--line-strong); padding-left: 10px; }
+    #out { margin-top: 0; }
+    .abs { display: block; }
+    .result, .summary tr { break-inside: avoid; }
+    .summary { break-inside: auto; }
+    .result h3 a { text-decoration: none; }
+  }
 </style>
 </head>
 <body>
@@ -205,7 +231,8 @@
 
     <div class="qhead">
       <label class="qlabel" for="q">Your invention</label>
-      <span class="kbd-hint">Ctrl + Enter to search</span>
+      <span class="qtools"><span class="kbd-hint">Ctrl + Enter to search</span>
+        <button class="linkbtn" id="clear" type="button" hidden>Clear text</button></span>
     </div>
     <div class="panel">
       <div class="qbox">
@@ -357,6 +384,7 @@ const EXAMPLES = {
   ],
 };
 let FIELDS = [], FIELD = null, searched = false;
+let LAST = null;  // the shown results, kept in this page only, for export (copy / CSV / print)
 const examples = () => EXAMPLES[FIELD] || EXAMPLES.CONSUMER;
 
 function renderExamples() {
@@ -387,11 +415,17 @@ $("#chips").addEventListener("click", e => {
 function fitBox() {
   const q = $("#q"), ph = $("#ph");
   ph.hidden = q.value.length > 0;
+  $("#clear").hidden = !q.value;
   q.style.height = "auto";
   q.style.height = Math.max(q.value ? q.scrollHeight : ph.offsetHeight, 160) + "px";
 }
 $("#q").addEventListener("input", fitBox);
 window.addEventListener("resize", fitBox);
+// Clear: empty the box and the results, ready for a new description
+$("#clear").onclick = () => {
+  track("clearText");
+  $("#q").value = ""; LAST = null; $("#out").innerHTML = ""; fitBox(); $("#q").focus();
+};
 renderExamples();
 $("#go").onclick = run;
 $("#q").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) run(); });
@@ -424,7 +458,7 @@ async function run() {
       try { const j = await r.json(); msg = typeof j.detail === "string" ? j.detail : "Please check your input and try again."; } catch (e) {}
       throw new Error(msg);
     }
-    render(await r.json());
+    render(await r.json(), body);
   } catch (e) {
     track(e instanceof TypeError ? "offline" : "error");
     $("#out").innerHTML = e instanceof TypeError ? OFFLINE : `<p class="empty">${esc(e.message)}</p>`;
@@ -478,9 +512,14 @@ function summaryBox(res) {
   return h + `</tbody></table><p class="note">Compared with claim 1 and, where an English one is available, the description of each result. This is a starting point, not a legal novelty opinion.</p></section>`;
 }
 
-function render(res) {
+function render(res, req = {}) {
+  LAST = null;
   if (!res.results.length) { track("noResults"); $("#out").innerHTML = '<p class="empty">No results with these filters.</p>'; return; }
-  let h = summaryBox(res) + `<div class="meta">${res.results.length} closest patent families · ${(res.ms / 1000).toFixed(1)} s</div>`;
+  LAST = { res, req, field: (FIELDS.find(f => f.key === req.field) || {}).field || "", when: new Date().toISOString().slice(0, 10) };
+  let h = `<div class="print-only"><h2>PriorArt Search: closest earlier patents</h2><p>${esc(LAST.field)} · ${LAST.when}${filterText(req) ? " · " + esc(filterText(req)) : ""}</p>
+    <p class="pq">${esc(req.q || "")}</p></div>`;
+  h += summaryBox(res) + `<div class="meta"><span>${res.results.length} closest patent families · ${(res.ms / 1000).toFixed(1)} s</span>
+    <span class="export">Export: <button class="linkbtn" data-x="copy">Copy as text</button><button class="linkbtn" data-x="csv">Download CSV</button><button class="linkbtn" data-x="print">Print / PDF</button></span></div>`;
   for (const d of res.results) {
     const f = d.features, n = d.rank;
     let badge = "";
@@ -518,6 +557,89 @@ function render(res) {
     <a class="bmc" href="https://buymeacoffee.com/lucasand" target="_blank" rel="noopener"><span class="cup" aria-hidden="true">☕</span>Buy me a coffee</a></div>`;
   $("#out").innerHTML = h;
 }
+
+// ---- export: built in this page from the results already shown; nothing is sent anywhere ----
+const LV = { strong: "Strong", partial: "Partial", none: "Not found" };
+const plain = s => unent(String(s ?? "")).replace(/\s+/g, " ").trim();
+const featLevel = row => row.desc ? row.desc.level : row.level;
+const nums = a => a.slice(0, 8).map(n => "#" + n).join(", ") + (a.length > 8 ? " …" : "");
+function filterText(req) {
+  const p = [];
+  if (req.before) p.push("published before " + fmtDate(req.before));
+  if (req.countries) p.push("offices " + req.countries);
+  return p.join(", ");
+}
+function summaryLines(res) {
+  const s = res.summary;
+  if (!s || !s.rows.length) return [];
+  const out = [`Your features in the top ${s.top} results:`];
+  s.rows.forEach((r, i) => {
+    const known = r.level === "none" && r.elsewhere && r.elsewhere.length;
+    const where = known ? "elsewhere: " + r.elsewhere.slice(0, 3).map(e => e.id).join(", ")
+      : r.level === "none" ? "not found, not even on its own"
+      : [r.strong.length ? "strong in " + nums(r.strong) : "", r.partial.length ? "partly in " + nums(r.partial) : ""].filter(Boolean).join("; ");
+    out.push(`  ${i + 1}. ${plain(res.features[r.feature])}: ${where}`);
+  });
+  return out;
+}
+function exportText() {
+  const { res, req, field, when } = LAST;
+  const L = [`PriorArt Search, ${field}, ${when}${filterText(req) ? " (" + filterText(req) + ")" : ""}`, "", "Your invention:", req.q || "", ""];
+  const s = summaryLines(res);
+  if (s.length) L.push(...s, "");
+  L.push("Closest earlier patent families:");
+  for (const d of res.results) {
+    const pct = d.features ? `, ${Math.round(d.features.coverage * 100)}% feature match` : "";
+    L.push("", `${d.rank}. ${plain(d.title) || d.id}`,
+      `   ${d.id}, published ${fmtDate(d.first_pub)}, priority ${fmtDate(d.prio_date)}${d.assignee.length ? ", " + plain(d.assignee.join(", ")) : ""}${pct}`,
+      `   ${gp(d.id)}`);
+  }
+  L.push("", "Found with PriorArt Search (" + location.origin + location.pathname + "). A search aid, not legal advice.");
+  return L.join("\n");
+}
+function exportCsv() {
+  const { res } = LAST;
+  const q = v => { const s = plain(v); return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const nf = (res.features || []).length;
+  const head = ["Rank", "Publication", "Title", "Published", "Priority", "Applicant", "Family members", "Feature match %", "Link", "Abstract"]
+    .concat((res.features || []).map((f, i) => `Feature ${i + 1}: ${plain(f).slice(0, 60)}`));
+  const rows = res.results.map(d => {
+    const lv = Array(nf).fill("");
+    if (d.features) for (const row of d.features.rows) lv[row.feature] = LV[featLevel(row)] || "";
+    return [d.rank, d.id, d.title, fmtDate(d.first_pub), fmtDate(d.prio_date), d.assignee.join(", "), d.n_members,
+      d.features ? Math.round(d.features.coverage * 100) : "", gp(d.id), d.abstract, ...lv];
+  });
+  return "﻿" + [head, ...rows].map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = t; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e2) {}
+    ta.remove(); return ok;
+  }
+}
+$("#out").addEventListener("click", async e => {
+  const b = e.target.closest(".export button");
+  if (!b || !LAST) return;
+  const x = b.dataset.x, label = b.textContent;
+  if (x === "copy") {
+    track("exportCopy");
+    b.textContent = (await copyText(exportText())) ? "Copied ✓" : "Copy failed";
+    setTimeout(() => { b.textContent = label; }, 2000);
+  } else if (x === "csv") {
+    track("exportCsv");
+    const url = URL.createObjectURL(new Blob([exportCsv()], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `priorart-${(LAST.req.field || "search").toLowerCase()}-${LAST.when}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } else if (x === "print") {
+    track("exportPrint");
+    window.print();
+  }
+});
 </script>
 </body>
 </html>
