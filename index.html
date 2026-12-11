@@ -132,6 +132,8 @@
   .ce.conflict { color: var(--no); background: var(--no-bg); }
   .ce.missing { color: var(--muted); background: var(--accent-soft); }
   .empty { color: var(--muted); text-align: center; padding: 36px 0; }
+  .tip { margin: 0 0 14px; padding: 10px 14px; font-size: 13.5px; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 8px; }
+  .tip strong { color: var(--text); }
   .summary { margin: 16px 0 4px; padding: 14px 16px 6px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); }
   .summary h3 { margin: 0 0 4px; font-size: 15.5px; }
   .summary .verdict { margin: 0 0 8px; font-size: 14px; }
@@ -199,7 +201,7 @@
       --accent: #111111; --accent-soft: #f1f1f1; --link-muted: #444444;
       --ok: #15803d; --ok-bg: #effaf2; --mid: #a16207; --mid-bg: #fdf8e8; --no: #737373; --no-bg: #f4f4f4;
     }
-    header, .hero, .how, footer, .tools, .export, .support, sup.d { display: none !important; }
+    header, .hero, .how, footer, .tools, .export, .support, .tip, sup.d { display: none !important; }
     .print-only { display: block; margin-bottom: 18px; }
     .print-only h2 { font-size: 18px; margin: 0 0 4px; }
     .print-only p { margin: 0 0 8px; font-size: 13px; color: var(--muted); }
@@ -518,6 +520,8 @@ function render(res, req = {}) {
   LAST = { res, req, field: (FIELDS.find(f => f.key === req.field) || {}).field || "", when: new Date().toISOString().slice(0, 10) };
   let h = `<div class="print-only"><h2>PriorArt Search: closest earlier patents</h2><p>${esc(LAST.field)} · ${LAST.when}${filterText(req) ? " · " + esc(filterText(req)) : ""}</p>
     <p class="pq">${esc(req.q || "")}</p></div>`;
+  // one feature only: no feature comparison - say how to get one
+  if ((res.features || []).length < 2) h += `<p class="tip"><strong>Tip:</strong> write two or more sentences, one feature each, to get a feature-by-feature comparison with each patent and a % feature match.</p>`;
   h += summaryBox(res) + `<div class="meta"><span>${res.results.length} closest patent families · ${(res.ms / 1000).toFixed(1)} s</span>
     <span class="export">Export: <button class="linkbtn" data-x="copy">Copy as text</button><button class="linkbtn" data-x="csv">Download CSV</button><button class="linkbtn" data-x="print">Print / PDF</button></span></div>`;
   for (const d of res.results) {
