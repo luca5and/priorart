@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PriorArt Search | Find earlier patents for your idea</title>
+<title>Invented Yet? | Free prior-art patent search</title>
 <meta name="description" content="Free prior-art search. Describe an invention in plain English and find earlier patents with the same features.">
 <link rel="canonical" href="https://inventedyet.com/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://inventedyet.com/">
-<meta property="og:title" content="PriorArt Search | Find earlier patents for your idea">
+<meta property="og:title" content="Invented Yet? | Free prior-art patent search">
 <meta property="og:description" content="Free prior-art search. Describe an invention in plain English and find earlier patents with the same features.">
+<meta property="og:site_name" content="Invented Yet?">
 <meta name="twitter:card" content="summary">
 <style>
   :root {
@@ -223,7 +224,7 @@
 <body>
 <header>
   <div class="wrap">
-    <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>PriorArt Search <span class="beta">BETA</span></a>
+    <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>Invented Yet? <span class="beta">BETA</span></a>
     <nav><a href="#how">How it works</a><a href="#about">About</a></nav>
     <a class="bmc" href="https://buymeacoffee.com/lucasand" target="_blank" rel="noopener"><span class="cup" aria-hidden="true">☕</span><span class="bmc-long">Buy me a coffee</span><span class="bmc-short">Support</span></a>
   </div>
@@ -524,7 +525,7 @@ function render(res, req = {}) {
   LAST = null;
   if (!res.results.length) { track("noResults"); $("#out").innerHTML = '<p class="empty">No results with these filters.</p>'; return; }
   LAST = { res, req, field: (FIELDS.find(f => f.key === req.field) || {}).field || "", when: new Date().toISOString().slice(0, 10) };
-  let h = `<div class="print-only"><h2>PriorArt Search: closest earlier patents</h2><p>${esc(LAST.field)} · ${LAST.when}${filterText(req) ? " · " + esc(filterText(req)) : ""}</p>
+  let h = `<div class="print-only"><h2>Invented Yet? Closest earlier patents</h2><p>${esc(LAST.field)} · ${LAST.when}${filterText(req) ? " · " + esc(filterText(req)) : ""}</p>
     <p class="pq">${esc(req.q || "")}</p></div>`;
   // one feature only: no feature comparison - say how to get one
   if ((res.features || []).length < 2) h += `<p class="tip"><strong>Tip:</strong> write two or more sentences, one feature each, to get a feature-by-feature comparison with each patent and a % feature match.</p>`;
@@ -594,7 +595,7 @@ function summaryLines(res) {
 }
 function exportText() {
   const { res, req, field, when } = LAST;
-  const L = [`PriorArt Search, ${field}, ${when}${filterText(req) ? " (" + filterText(req) + ")" : ""}`, "", "Your invention:", req.q || "", ""];
+  const L = [`Invented Yet? search, ${field}, ${when}${filterText(req) ? " (" + filterText(req) + ")" : ""}`, "", "Your invention:", req.q || "", ""];
   const s = summaryLines(res);
   if (s.length) L.push(...s, "");
   L.push("Closest earlier patent families:");
@@ -604,7 +605,7 @@ function exportText() {
       `   ${d.id}, published ${fmtDate(d.first_pub)}, priority ${fmtDate(d.prio_date)}${d.assignee.length ? ", " + plain(d.assignee.join(", ")) : ""}${pct}`,
       `   ${gp(d.id)}`);
   }
-  L.push("", "Found with PriorArt Search (" + location.origin + location.pathname + "). A search aid, not legal advice.");
+  L.push("", "Found with Invented Yet? (" + location.origin + location.pathname + "). A search aid, not legal advice.");
   return L.join("\n");
 }
 function exportCsv() {
@@ -642,7 +643,7 @@ $("#out").addEventListener("click", async e => {
     track("exportCsv");
     const url = URL.createObjectURL(new Blob([exportCsv()], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
-    a.href = url; a.download = `priorart-${(LAST.req.field || "search").toLowerCase()}-${LAST.when}.csv`;
+    a.href = url; a.download = `inventedyet-${(LAST.req.field || "search").toLowerCase()}-${LAST.when}.csv`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } else if (x === "print") {
