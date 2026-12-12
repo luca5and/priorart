@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kJ/Zx28lVjH5LniCl4LpMT7gaZZ8tzvcOrDpsJkMIg0='; style-src 'unsafe-inline'; connect-src 'self' https://api.inventedyet.com https://*.trycloudflare.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Invented Yet? | Free prior-art patent search</title>
 <meta name="description" content="Free prior-art search. Describe an invention in plain English and find earlier patents with the same features.">
@@ -483,7 +484,7 @@ function compRow(rows) {
   if (!rows || !rows.some(r => r.status !== "missing")) return "";
   const t = { match: "overlaps your range", conflict: "outside your range", missing: "not stated" };
   return `<div class="comp" title="Element ranges in this patent compared with the ranges in your text"><span class="cl">Composition:</span>` +
-    rows.map(r => `<span class="ce ${r.status}" title="${r.el}: ${t[r.status]}">${esc(r.el)} ${r.status === "missing" ? "–" : fmtRange(r.lo, r.hi)}${r.status === "conflict" ? " ✗" : r.status === "match" ? " ✓" : ""}</span>`).join("") + `</div>`;
+    rows.map(r => `<span class="ce ${esc(r.status)}" title="${esc(r.el)}: ${esc(t[r.status])}">${esc(r.el)} ${r.status === "missing" ? "–" : fmtRange(r.lo, r.hi)}${r.status === "conflict" ? " ✗" : r.status === "match" ? " ✓" : ""}</span>`).join("") + `</div>`;
 }
 
 function summaryBox(res) {
