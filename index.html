@@ -340,7 +340,7 @@ const USAGE = { ev: {}, t0: Date.now(), visit: true, dur: null };
 const track = e => { USAGE.ev[e] = (USAGE.ev[e] || 0) + 1; };
 const DURS = [[30, "dur_lt30s"], [120, "dur_30s_2m"], [600, "dur_2_10m"], [Infinity, "dur_gt10m"]];
 function sendUsage() {
-  if (!API && location.hostname.endsWith("github.io")) return;  // server address unknown (offline)
+  if (!API && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;  // server address unknown (offline)
   const s = (Date.now() - USAGE.t0) / 1000, dur = DURS.find(d => s < d[0])[1];
   const body = { events: USAGE.ev };
   if (USAGE.visit) body.visit = true;
